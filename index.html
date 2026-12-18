@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>5×5 賓果遊戲</title>
+  <style>
+    :root {
+      --bg: #f7f7f8;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #d1d5db;
+      --primary: #111827;
+      --primary-text: #ffffff;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --success: #16a34a;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 18px 14px 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .sub {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .top-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    button {
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .btn-sec {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .btn-sec:active { opacity: 0.75; }
+    .status {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .status.win {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .status-left { color: var(--muted); }
+    .status-right { font-weight: 700; }
+    .status-right.danger { color: var(--danger); }
+    .status-right.success { color: var(--success); }
+    .status-right.accent { color: var(--accent); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      width: 100%;
+    }
+    .cell-input {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      text-align: center;
+      font-size: 19px;
+      font-weight: 700;
+      padding: 4px;
+      outline: none;
+    }
+    .cell-input:focus {
+      border-color: var(--accent);
+    }
+    .cell-input.dup {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+    }
+    .cell-btn {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 19px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      user-select: none;
+      transition: transform 0.06s ease;
+    }
+    .cell-btn:active { transform: scale(0.95); }
+    .cell-btn.marked {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-text);
+    }
+    .cell-btn.winning {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 16px;
+      font-weight: 700;
+      background: var(--primary);
+      color: var(--primary-text);
+    }
+    .btn-primary:disabled {
+      background: #e5e7eb;
+      color: #9ca3af;
+      cursor: not-allowed;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>5×5 賓果遊戲</h1>
+        <p id="subtitle" class="sub">填滿 25 格不重複的數字，按確定後就會鎖定不能修改。</p>
+      </div>
+      <div id="editActions" class="top-actions">
+        <button type="button" id="randomBtn" class="btn-sec">隨機填 1–25</button>
+        <button type="button" id="clearBtn" class="btn-sec">清空</button>
+      </div>
+    </div>
+
+    <div id="statusBar" class="status">
+      <span id="statusLeft" class="status-left">已填 0 / 25 格</span>
+      <span id="statusRight" class="status-right">填滿 25 格才能確定</span>
+    </div>
+
+    <div id="grid" class="grid"></div>
+
+    <button type="button" id="confirmBtn" class="btn-primary" disabled>
+      確定並鎖定（送出後不能修改）
+    </button>
+  </div>
+
+  <script>
+    const SIZE = 5;
+    const TOTAL = SIZE * SIZE;
+    const WINNING_LINES = [];
+    for (let r = 0; r < SIZE; r++) {
+      WINNING_LINES.push([0, 1, 2, 3, 4].map(c => r * SIZE + c));
+    }
+    for (let c = 0; c < SIZE; c++) {
+      WINNING_LINES.push([0, 1, 2, 3, 4].map(r => r * SIZE + c));
+    }
+    WINNING_LINES.push([0, 6, 12, 18, 24]);
+    WINNING_LINES.push([4, 8, 12, 16, 20]);
+
+    let locked = false;
+    let cells = Array(TOTAL).fill("");
+    let marks = Array(TOTAL).fill(false);
+
+    const gridEl = document.getElementById("grid");
+    const subtitleEl = document.getElementById("subtitle");
+    const editActionsEl = document.getElementById("editActions");
+    const statusBarEl = document.getElementById("statusBar");
+    const statusLeftEl = document.getElementById("statusLeft");
+    const statusRightEl = document.getElementById("statusRight");
+    const confirmBtn = document.getElementById("confirmBtn");
+    const randomBtn = document.getElementById("randomBtn");
+    const clearBtn = document.getElementById("clearBtn");
+
+    function getDuplicates() {
+      const seen = new Set();
+      const dupes = new Set();
+      for (const raw of cells) {
+        const v = raw.trim();
+        if (!v) continue;
+        if (seen.has(v)) dupes.add(v);
+        else seen.add(v);
+      }
+      return dupes;
+    }
+
+    function getCompleted() {
+      let lineCount = 0;
+      const winningCells = new Set();
+      for (const line of WINNING_LINES) {
+        if (line.every(i => marks[i])) {
+          lineCount++;
+          for (const i of line) winningCells.add(i);
+        }
+      }
+      return { lineCount, winningCells };
+    }
+
+    function updateEditStatus() {
+      const dupes = getDuplicates();
+      const filled = cells.filter(c => c.trim().length > 0).length;
+      statusLeftEl.textContent = `已填 ${filled} / ${TOTAL} 格`;
+      statusRightEl.className = "status-right";
+
+      if (dupes.size > 0) {
+        statusRightEl.textContent = `有重複：${Array.from(dupes).join("、")}`;
+        statusRightEl.classList.add("danger");
+      } else if (filled === TOTAL) {
+        statusRightEl.textContent = "可按確定鎖定";
+        statusRightEl.classList.add("success");
+      } else {
+        statusRightEl.textContent = "填滿 25 格才能確定";
+      }
+
+      confirmBtn.disabled = !(filled === TOTAL && dupes.size === 0);
+
+      const inputs = gridEl.querySelectorAll("input");
+      inputs.forEach((inp, idx) => {
+        const v = cells[idx].trim();
+        inp.classList.toggle("dup", v.length > 0 && dupes.has(v));
+      });
+    }
+
+    function renderEditGrid() {
+      gridEl.innerHTML = "";
+      for (let i = 0; i < TOTAL; i++) {
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.inputMode = "numeric";
+        inp.className = "cell-input";
+        inp.placeholder = String(i + 1);
+        inp.value = cells[i];
+        inp.setAttribute("aria-label", `第 ${i + 1} 格`);
+        inp.addEventListener("input", (e) => {
+          cells[i] = e.target.value;
+          updateEditStatus();
+        });
+        gridEl.appendChild(inp);
+      }
+      updateEditStatus();
+    }
+
+    function renderPlayGrid() {
+      const { lineCount, winningCells } = getCompleted();
+      const markedCount = marks.filter(Boolean).length;
+
+      statusBarEl.classList.toggle("win", lineCount > 0);
+      statusLeftEl.textContent = `已鎖定・標記 ${markedCount} / ${TOTAL} 格`;
+      statusRightEl.className = "status-right" + (lineCount > 0 ? " accent" : "");
+      statusRightEl.textContent = `已完成 ${lineCount} 條線`;
+
+      gridEl.innerHTML = "";
+      for (let i = 0; i < TOTAL; i++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cell-btn";
+        if (winningCells.has(i)) btn.classList.add("winning");
+        else if (marks[i]) btn.classList.add("marked");
+        btn.textContent = cells[i];
+        btn.addEventListener("click", () => {
+          marks[i] = !marks[i];
+          renderPlayGrid();
+        });
+        gridEl.appendChild(btn);
+      }
+    }
+
+    randomBtn.addEventListener("click", () => {
+      if (locked) return;
+      const nums = Array.from({ length: TOTAL }, (_, i) => String(i + 1));
+      for (let i = nums.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [nums[i], nums[j]] = [nums[j], nums[i]];
+      }
+      cells = nums;
+      renderEditGrid();
+    });
+
+    clearBtn.addEventListener("click", () => {
+      if (locked) return;
+      cells = Array(TOTAL).fill("");
+      renderEditGrid();
+    });
+
+    confirmBtn.addEventListener("click", () => {
+      const dupes = getDuplicates();
+      const filled = cells.filter(c => c.trim().length > 0).length;
+      if (filled !== TOTAL || dupes.size > 0) return;
+
+      cells = cells.map(c => c.trim());
+      locked = true;
+      subtitleEl.textContent = "盤面已鎖定，不能修改數字。點選叫到的數字做記號。";
+      editActionsEl.classList.add("hidden");
+      confirmBtn.classList.add("hidden");
+      renderPlayGrid();
+    });
+
+    renderEditGrid();
+  </script>
+</body>
+</html>
