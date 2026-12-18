@@ -88,7 +88,7 @@
       border-color: var(--accent);
     }
     .status-left { color: var(--muted); }
-    .status-right { font-weight: 700; }
+    .status-right { font-weight: 700; text-align: right; }
     .status-right.danger { color: var(--danger); }
     .status-right.success { color: var(--success); }
     .status-right.accent { color: var(--accent); }
@@ -114,9 +114,10 @@
     .cell-input:focus {
       border-color: var(--accent);
     }
-    .cell-input.dup {
+    .cell-input.err {
       border-color: var(--danger);
       background: var(--danger-soft);
+      color: var(--danger);
     }
     .cell-btn {
       width: 100%;
@@ -168,7 +169,7 @@
     <div class="top">
       <div>
         <h1>5×5 賓果遊戲</h1>
-        <p id="subtitle" class="sub">填滿 25 格不重複的數字，按確定後就會鎖定不能修改。</p>
+        <p id="subtitle" class="sub">只能填 1～25 不重複的數字，填滿按確定後就會鎖定不能修改。</p>
       </div>
       <div id="editActions" class="top-actions">
         <button type="button" id="randomBtn" class="btn-sec">隨機填 1–25</button>
@@ -178,7 +179,7 @@
 
     <div id="statusBar" class="status">
       <span id="statusLeft" class="status-left">已填 0 / 25 格</span>
-      <span id="statusRight" class="status-right">填滿 25 格才能確定</span>
+      <span id="statusRight" class="status-right">只能填 1～25</span>
     </div>
 
     <div id="grid" class="grid"></div>
@@ -215,16 +216,30 @@
     const randomBtn = document.getElementById("randomBtn");
     const clearBtn = document.getElementById("clearBtn");
 
-    function getDuplicates() {
+    function isValidRange(v) {
+      if (!/^[1-9]\d*$/.test(v)) return false;
+      const n = Number(v);
+      return n >= 1 && n <= TOTAL;
+    }
+
+    function analyzeCells() {
       const seen = new Set();
       const dupes = new Set();
+      const invalid = new Set();
+      let filled = 0;
+
       for (const raw of cells) {
         const v = raw.trim();
         if (!v) continue;
+        filled++;
+        if (!isValidRange(v)) {
+          invalid.add(v);
+          continue;
+        }
         if (seen.has(v)) dupes.add(v);
         else seen.add(v);
       }
-      return dupes;
+      return { filled, dupes, invalid };
     }
 
     function getCompleted() {
@@ -240,27 +255,30 @@
     }
 
     function updateEditStatus() {
-      const dupes = getDuplicates();
-      const filled = cells.filter(c => c.trim().length > 0).length;
+      const { filled, dupes, invalid } = analyzeCells();
       statusLeftEl.textContent = `已填 ${filled} / ${TOTAL} 格`;
       statusRightEl.className = "status-right";
 
-      if (dupes.size > 0) {
+      if (invalid.size > 0) {
+        statusRightEl.textContent = "只能填 1～25 的數字";
+        statusRightEl.classList.add("danger");
+      } else if (dupes.size > 0) {
         statusRightEl.textContent = `有重複：${Array.from(dupes).join("、")}`;
         statusRightEl.classList.add("danger");
       } else if (filled === TOTAL) {
         statusRightEl.textContent = "可按確定鎖定";
         statusRightEl.classList.add("success");
       } else {
-        statusRightEl.textContent = "填滿 25 格才能確定";
+        statusRightEl.textContent = "填滿 1～25 才能確定";
       }
 
-      confirmBtn.disabled = !(filled === TOTAL && dupes.size === 0);
+      confirmBtn.disabled = !(filled === TOTAL && dupes.size === 0 && invalid.size === 0);
 
       const inputs = gridEl.querySelectorAll("input");
       inputs.forEach((inp, idx) => {
         const v = cells[idx].trim();
-        inp.classList.toggle("dup", v.length > 0 && dupes.has(v));
+        const isErr = v.length > 0 && (!isValidRange(v) || dupes.has(v));
+        inp.classList.toggle("err", isErr);
       });
     }
 
@@ -270,12 +288,17 @@
         const inp = document.createElement("input");
         inp.type = "text";
         inp.inputMode = "numeric";
+        inp.maxLength = 2;
         inp.className = "cell-input";
         inp.placeholder = String(i + 1);
         inp.value = cells[i];
         inp.setAttribute("aria-label", `第 ${i + 1} 格`);
         inp.addEventListener("input", (e) => {
-          cells[i] = e.target.value;
+          const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 2);
+          if (e.target.value !== digitsOnly) {
+            e.target.value = digitsOnly;
+          }
+          cells[i] = digitsOnly;
           updateEditStatus();
         });
         gridEl.appendChild(inp);
@@ -326,11 +349,10 @@
     });
 
     confirmBtn.addEventListener("click", () => {
-      const dupes = getDuplicates();
-      const filled = cells.filter(c => c.trim().length > 0).length;
-      if (filled !== TOTAL || dupes.size > 0) return;
+      const { filled, dupes, invalid } = analyzeCells();
+      if (filled !== TOTAL || dupes.size > 0 || invalid.size > 0) return;
 
-      cells = cells.map(c => c.trim());
+      cells = cells.map(c => String(Number(c.trim())));
       locked = true;
       subtitleEl.textContent = "盤面已鎖定，不能修改數字。點選叫到的數字做記號。";
       editActionsEl.classList.add("hidden");
